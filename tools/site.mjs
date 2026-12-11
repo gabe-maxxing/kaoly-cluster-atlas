@@ -25,9 +25,16 @@ for (const [key,source] of Object.entries(assets)) {
   hosted[key]=url;
   embedded[key]='data:'+mime[ext]+';base64,'+data.toString('base64');
 }
-const shell=fs.readFileSync('web/index.html','utf8');
-for (const [file,resources] of [[publicDir+'/index.html',hosted],['dist/Kaoly-Cluster-Atlas.html',embedded]]) {
-  const page=shell.replace('__ATLAS_RESOURCES__',()=>JSON.stringify(resources));
+const shell=fs.readFileSync('tools/player-template.html','utf8');
+function pageFor(resources) {
+  return shell.replace('__ATLAS_RESOURCES__',()=>JSON.stringify(resources));
+}
+const offlinePage=pageFor(embedded);
+for (const [file,page] of [
+  [publicDir+'/index.html',pageFor(hosted)],
+  ['web/index.html',offlinePage],
+  ['dist/Kaoly-Cluster-Atlas.html',offlinePage]
+]) {
   const temp=file+'.'+process.pid;
   fs.writeFileSync(temp,page);
   fs.renameSync(temp,file);

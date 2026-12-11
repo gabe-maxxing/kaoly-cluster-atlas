@@ -11,7 +11,7 @@ node tools/site.mjs
 node tools/serve.mjs
 ```
 
-Open the address printed by the server, or open `dist/Kaoly-Cluster-Atlas.html` directly for the self-contained player. The hosted version uses content-addressed asset URLs.
+Open `web/index.html` directly to play offline, including from a fresh checkout. The build also writes the same self-contained player to `dist/Kaoly-Cluster-Atlas.html`. The server address opens the hosted version with content-addressed asset URLs. Edit the HTML shell in `tools/player-template.html` and run `node tools/site.mjs` to refresh all three entry points.
 
 ## Reproduce the analysis and GIF
 
