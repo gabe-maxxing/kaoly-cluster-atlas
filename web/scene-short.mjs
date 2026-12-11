@@ -8,6 +8,12 @@ export const FPS = 12, DURATION = 8;
 export const T_DOTS_IN = 2, T_DOTS_FULL = 2.5;
 export const T_MERGE = 3, T_MERGED = 4, T_TEXT_FADE = 4.8, T_TEXT_OUT = 5;
 export const T_SLIDE = 5, T_SLID = 6.2, T_COUNTS = 5.6, T_TASTE = 6.5;
+const T_COUNTS_FULL = 6.1, T_TASTE_FULL = 6.75;
+const BAND_X0 = 84, BAND_X1 = CANVAS - BAND_X0;
+const COLUMN_WIDTH = 3, DOT_SPACING = 14, ROW_GAP = 6;
+const ARROW_WIDTH = 20, ARROW_HEAD = 6, ARROW_GAP = 8, ARROW_STROKE = 1.7;
+// Shaped widths of the two text runs in Helvetica Neue Regular, in ems.
+const LEAD_EM = 114.24 / 24, TRAIL_EM = 192.936 / 24;
 export const FONT_FAMILY = 'Helvetica Neue', NUMBER_STYLE = 'tabular-nums';
 export const PALETTE = {
   background:'#252729', text:'#F2F1ED', secondaryOpacity:0.55,
@@ -34,4 +40,117 @@ export function makeShortPoster(centers, assets) {
   return `<rect width="${CANVAS}" height="${CANVAS}" fill="${PALETTE.background}"/>
     <image x="${MARK_X}" y="${MARK_Y}" width="${MARK_SIZE}" height="${MARK_SIZE}" xlink:href="${assets.mark}"/>
     ${tiles.join('')}`;
+}
+
+function ease(time, start, end) {
+  const u = Math.max(0, Math.min(1, (time - start) / (end - start)));
+  return u * u * (3 - 2 * u);
+}
+const mix = (from, to, amount) => from + (to - from) * amount;
+const fixed = value => value.toFixed(3);
+
+function prepareSignals(model, projection, fit) {
+  if (model.n !== 48 || model.unique.length !== 38 ||
+      projection.unique.join() !== model.unique.join() || projection.xyz.length !== model.unique.length) {
+    throw Error('Expected the 48-export study and its matching 38-point projection.');
+  }
+  const groups = model.unique.map((id, i) => {
+    const members = model.D[id].flatMap((d, j) => d === 0 ? [j] : []);
+    if (!members.includes(id) || members.some(j => fit.labels[j] !== fit.labels[id])) {
+      throw Error('Invalid zero-distance group for export ' + id);
+    }
+    return {id, members, label:fit.labels[id], xy:projection.xyz[i].slice(0, 2),
+      radius:DOT_R * Math.sqrt(members.length)};
+  });
+  const members = groups.flatMap(g => g.members);
+  if (members.length !== model.n || new Set(members).size !== model.n) throw Error('Incomplete signal partition.');
+  // One world-to-pixel scale preserves the geometry of the R projection.
+  const xs=groups.map(g=>g.xy[0]), ys=groups.map(g=>g.xy[1]);
+  const xmin=Math.min(...xs), xmax=Math.max(...xs), ymin=Math.min(...ys), ymax=Math.max(...ys);
+  const scale=Math.min((BAND_X1-BAND_X0)/(xmax-xmin),(BAND_Y1-BAND_Y0-2*DOT_R)/(ymax-ymin));
+  for (const g of groups) {
+    g.x = (BAND_X0+BAND_X1)/2 + scale*(g.xy[0]-(xmin+xmax)/2);
+    g.y = (BAND_Y0+BAND_Y1)/2 - scale*(g.xy[1]-(ymin+ymax)/2);
+    // Export order fixes the offsets of coincident observations on replay.
+    const twins = g.members.filter(id => id !== g.id);
+    g.offsets = twins.map((id, i) => {
+      const phase = ((g.id / model.n) + i / twins.length) * 2 * Math.PI;
+      const length = mix(REPEAT_OFFSET_MIN, REPEAT_OFFSET_MAX, id / (model.n - 1));
+      return [Math.cos(phase) * length, Math.sin(phase) * length];
+    });
+  }
+  fit.centers.forEach((center, label) => {
+    const cluster = groups.filter(g => g.label === label)
+      .sort((a,b) => model.D[a.id][center] - model.D[b.id][center] || a.id-b.id);
+    const centerX = CANVAS / 2 + (label - (fit.centers.length - 1)/2) * (CROP + GAP);
+    const rows = [];
+    for (const g of cluster) {
+      let row = rows.at(-1);
+      if (!row || row.length >= COLUMN_WIDTH || row[0].members.length > 1 || g.members.length > 1) {
+        row = []; rows.push(row);
+      }
+      row.push(g);
+    }
+    let top = BAND_Y0;
+    for (const row of rows) {
+      const r = Math.max(...row.map(g => g.radius));
+      row.forEach((g, j) => {
+        g.endX = centerX + (j - (row.length - 1)/2) * DOT_SPACING; g.endY = top + r;
+      });
+      top += 2*r + ROW_GAP;
+    }
+  });
+  return groups;
+}
+
+function signalCaption(model) {
+  const left = model.n + ' exports', right = model.unique.length + ' distinct signals';
+  const x = CANVAS/2 + (LEAD_EM - TRAIL_EM)*TEXT_SIZE/2;
+  const x0=x-ARROW_WIDTH/2, x1=x+ARROW_WIDTH/2, y=TEXT_Y - TEXT_SIZE*.32;
+  return `<g aria-label="${left} → ${right}">
+    <text x="${x0-ARROW_GAP}" y="${TEXT_Y}" text-anchor="end">${left}</text>
+    <path d="M${x0} ${y}H${x1} M${x1-ARROW_HEAD} ${y-ARROW_HEAD}L${x1} ${y}l-${ARROW_HEAD} ${ARROW_HEAD}"
+      fill="none" stroke="${PALETTE.text}" stroke-width="${ARROW_STROKE}" stroke-linejoin="round"/>
+    <text x="${x1+ARROW_GAP}" y="${TEXT_Y}">${right}</text></g>`;
+}
+
+export function makeShortScene(model, projection, assets) {
+  const fit = checkedShortFit(model), groups = prepareSignals(model, projection, fit);
+  const caption = signalCaption(model), background = makeShortPoster(fit.centers, assets);
+  const dot = (x,y,r) => `<circle cx="${fixed(x)}" cy="${fixed(y)}" r="${fixed(r)}"/>`;
+  function foreground(t) {
+    const scene = [];
+    if (t >= T_DOTS_IN) {
+      const opacity = ease(t,T_DOTS_IN,T_DOTS_FULL), merge = ease(t,T_MERGE,T_MERGED);
+      const slide = ease(t,T_SLIDE,T_SLID);
+      scene.push(`<g fill="${PALETTE.text}" opacity="${fixed(opacity)}">`);
+      for (const g of groups) {
+        const x = mix(g.x,g.endX,slide), y = mix(g.y,g.endY,slide);
+        scene.push(dot(x,y,DOT_R*Math.sqrt(1 + merge*g.offsets.length)));
+        for (const [dx,dy] of g.offsets) {
+          if (merge < 1) scene.push(dot(x+dx*(1-merge),y+dy*(1-merge),DOT_R*Math.sqrt(1-merge)));
+        }
+      }
+      scene.push('</g>');
+      scene.push(`<g font-family="${FONT_FAMILY}" font-size="${TEXT_SIZE}" font-variant-numeric="${NUMBER_STYLE}" style="font-feature-settings:'tnum'" fill="${PALETTE.text}">`);
+      if (t < T_TEXT_OUT) {
+        scene.push(`<g opacity="${fixed(opacity * (1-ease(t,T_TEXT_FADE,T_TEXT_OUT)))}">${caption}</g>`);
+      }
+      if (t >= T_COUNTS) {
+        scene.push(`<g text-anchor="middle" fill="${PALETTE.counts}" font-size="${COUNT_SIZE}" opacity="${fixed(ease(t,T_COUNTS,T_COUNTS_FULL))}">`);
+        fit.counts.forEach((n,j) => {
+          const x = CANVAS/2 + (j - (fit.counts.length-1)/2)*(CROP+GAP);
+          scene.push(`<text x="${x}" y="${COUNT_Y}">${n}</text>`);
+        });
+        scene.push('</g>');
+      }
+      if (t >= T_TASTE) {
+        scene.push(`<text x="${CANVAS/2}" y="${TEXT_Y}" text-anchor="middle" opacity="${fixed(ease(t,T_TASTE,T_TASTE_FULL))}">Pixel distance isn’t taste.</text>`);
+      }
+      scene.push('</g>');
+    }
+    if (t > 0) scene.push(`<rect x="0" y="${CANVAS-PROGRESS_HEIGHT}" width="${fixed(CANVAS*ease(t,0,DURATION-1/FPS))}" height="${PROGRESS_HEIGHT}" fill="${PALETTE.mark}"/>`);
+    return {chapter:0,scene:scene.join('')};
+  }
+  return {backgrounds:[background],foreground};
 }
