@@ -4,11 +4,15 @@ export const MARK_X = 42, MARK_Y = 40, MARK_SIZE = 28, PROGRESS_HEIGHT = 4;
 export const DOT_R = 4, BAND_Y0 = 440, BAND_Y1 = 620;
 export const REPEAT_OFFSET_MIN = 6, REPEAT_OFFSET_MAX = 10;
 export const TEXT_Y = 700, COUNT_Y = 380, TEXT_SIZE = 24, COUNT_SIZE = 44;
-export const FPS = 12, DURATION = 8;
-export const T_DOTS_IN = 2, T_DOTS_FULL = 2.5;
-export const T_MERGE = 3, T_MERGED = 4, T_TEXT_FADE = 4.8, T_TEXT_OUT = 5;
-export const T_SLIDE = 5, T_SLID = 6.2, T_COUNTS = 5.6, T_TASTE = 6.5;
-const T_COUNTS_FULL = 6.1, T_TASTE_FULL = 6.75;
+export const FPS = 12, DURATION = 14;
+export const T_CLOSEUPS = 3.5, T_DOTS_IN = 3.5, T_DOTS_FULL = 4.0;
+export const T_MERGE = 5.4, T_MERGED = 6.8, T_TEXT_FADE = 7.65, T_TEXT_OUT = 8;
+export const T_SLIDE = 8, T_SLID = 9.6, T_COUNTS = 8.8, T_TASTE = 11.5;
+const T_COUNTS_FULL = 9.6, T_TASTE_FULL = 11.75;
+const T_CHOICE = 9.1, T_CHOICE_FULL = 9.55, T_CHOICE_FADE = 11.25;
+const PORTRAIT_SIZE = 320, PORTRAIT_Y = 102;
+const INTRO_TITLE_Y = 527, INTRO_TITLE_SIZE = 36, INTRO_SUB_Y = 572, INTRO_SUB_SIZE = 26;
+const DETAIL_Y = TEXT_Y + 38, DETAIL_SIZE = 22;
 const BAND_X0 = 84, BAND_X1 = CANVAS - BAND_X0;
 const COLUMN_WIDTH = 3, DOT_SPACING = 14, ROW_GAP = 6;
 const ARROW_WIDTH = 20, ARROW_HEAD = 6, ARROW_GAP = 8, ARROW_STROKE = 1.7;
@@ -40,6 +44,18 @@ export function makeShortPoster(centers, assets) {
   return `<rect width="${CANVAS}" height="${CANVAS}" fill="${PALETTE.background}"/>
     <image x="${MARK_X}" y="${MARK_Y}" width="${MARK_SIZE}" height="${MARK_SIZE}" xlink:href="${assets.mark}"/>
     ${tiles.join('')}`;
+}
+
+function introPoster(assets) {
+  const x = (CANVAS - PORTRAIT_SIZE) / 2;
+  return `<rect width="${CANVAS}" height="${CANVAS}" fill="${PALETTE.background}"/>
+    <image x="${MARK_X}" y="${MARK_Y}" width="${MARK_SIZE}" height="${MARK_SIZE}" xlink:href="${assets.mark}"/>
+    <image x="${x}" y="${PORTRAIT_Y}" width="${PORTRAIT_SIZE}" height="${PORTRAIT_SIZE}" xlink:href="${assets.portrait}"/>
+    <rect x="${x+BORDER/2}" y="${PORTRAIT_Y+BORDER/2}" width="${PORTRAIT_SIZE-BORDER}" height="${PORTRAIT_SIZE-BORDER}" fill="none" stroke="${PALETTE.hairline}" stroke-width="${BORDER}"/>
+    <g font-family="${FONT_FAMILY}" text-anchor="middle" fill="${PALETTE.text}">
+      <text x="${CANVAS/2}" y="${INTRO_TITLE_Y}" font-size="${INTRO_TITLE_SIZE}">How I pick what to A/B test in GTM</text>
+      <text x="${CANVAS/2}" y="${INTRO_SUB_Y}" font-size="${INTRO_SUB_SIZE}" opacity="${PALETTE.secondaryOpacity}">This time, a tiny add-on to my profile photo.</text>
+    </g>`;
 }
 
 function ease(time, start, end) {
@@ -134,7 +150,8 @@ export function makeShortScene(model, projection, assets) {
       scene.push('</g>');
       scene.push(`<g font-family="${FONT_FAMILY}" font-size="${TEXT_SIZE}" font-variant-numeric="${NUMBER_STYLE}" style="font-feature-settings:'tnum'" fill="${PALETTE.text}">`);
       if (t < T_TEXT_OUT) {
-        scene.push(`<g opacity="${fixed(opacity * (1-ease(t,T_TEXT_FADE,T_TEXT_OUT)))}">${caption}</g>`);
+        scene.push(`<g opacity="${fixed(opacity * (1-ease(t,T_TEXT_FADE,T_TEXT_OUT)))}">${caption}
+          <text x="${CANVAS/2}" y="${DETAIL_Y}" font-size="${DETAIL_SIZE}" text-anchor="middle" opacity="${PALETTE.secondaryOpacity}">I compared the same crop in 96 px and 48 px avatars.</text></g>`);
       }
       if (t >= T_COUNTS) {
         scene.push(`<g text-anchor="middle" fill="${PALETTE.counts}" font-size="${COUNT_SIZE}" opacity="${fixed(ease(t,T_COUNTS,T_COUNTS_FULL))}">`);
@@ -144,13 +161,17 @@ export function makeShortScene(model, projection, assets) {
         });
         scene.push('</g>');
       }
+      if (t >= T_CHOICE && t < T_TASTE) {
+        const opacity = ease(t,T_CHOICE,T_CHOICE_FULL) * (1-ease(t,T_CHOICE_FADE,T_TASTE));
+        scene.push(`<text x="${CANVAS/2}" y="${TEXT_Y}" text-anchor="middle" opacity="${fixed(opacity)}">These are the three I’d test with people.</text>`);
+      }
       if (t >= T_TASTE) {
         scene.push(`<text x="${CANVAS/2}" y="${TEXT_Y}" text-anchor="middle" opacity="${fixed(ease(t,T_TASTE,T_TASTE_FULL))}">Pixel distance isn’t taste.</text>`);
       }
       scene.push('</g>');
     }
     if (t > 0) scene.push(`<rect x="0" y="${CANVAS-PROGRESS_HEIGHT}" width="${fixed(CANVAS*ease(t,0,DURATION-1/FPS))}" height="${PROGRESS_HEIGHT}" fill="${PALETTE.mark}"/>`);
-    return {chapter:0,scene:scene.join('')};
+    return {chapter:t < T_CLOSEUPS ? 0 : 1,scene:scene.join('')};
   }
-  return {backgrounds:[background],foreground};
+  return {backgrounds:[introPoster(assets),background],foreground};
 }

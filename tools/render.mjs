@@ -70,7 +70,10 @@ for (const id of shortVersion ? centers : new Set([2,...centers])) {
   const name='crop-'+id+'.jpg';
   images[name]='data:image/jpeg;base64,'+read(name).toString('base64');
 }
-if (shortVersion) images.mark='data:image/svg+xml;base64,'+read('beeldmerk-oranje.svg').toString('base64');
+if (shortVersion) {
+  images.mark='data:image/svg+xml;base64,'+read('beeldmerk-oranje.svg').toString('base64');
+  images.portrait='data:image/jpeg;base64,'+read('portrait.jpg').toString('base64');
+}
 const {backgrounds,foreground} = shortVersion
   ? makeShortScene(model,projection,images)
   : makeScene(model,projection,json('labels.json'),images);
@@ -146,7 +149,7 @@ if (!gifHit) {
   run('ffmpeg',['-v','error','-y','-f','concat','-safe','0','-i',concat,'-filter_complex',filter,'-loop','0','-f','gif',temp]);
   fs.renameSync(temp,encoded);
 }
-const output=shortVersion ? 'dist/Kaoly-shoulder-buddy-v2.gif' : 'dist/Kaoly-Cluster-Atlas.gif';
+const output=shortVersion ? 'dist/Kaoly-GTM-14s.gif' : 'dist/Kaoly-Cluster-Atlas.gif';
 fs.copyFileSync(encoded,output);
 if (shortVersion) run(process.execPath,['tools/review-short.mjs',output],{stdio:'inherit'});
 console.log(JSON.stringify({timelineSlots:slots.length,distinctFrameKeys:new Set(sequence.map(f=>f.id)).size,

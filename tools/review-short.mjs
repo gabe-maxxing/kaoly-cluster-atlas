@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import {execFileSync as exec} from 'node:child_process';
-import {CANVAS, FPS, DURATION, MARK_X, MARK_Y, MARK_SIZE, PALETTE, CROP_Y, CROP, GAP} from '../web/scene-short.mjs';
+import {CANVAS, FPS, DURATION, T_CLOSEUPS, MARK_X, MARK_Y, MARK_SIZE, PALETTE, CROP_Y, CROP, GAP} from '../web/scene-short.mjs';
 
 const file = process.argv[2];
 const probe = JSON.parse(exec('ffprobe',['-v','error','-show_entries','stream=nb_frames,duration,width,height','-of','json',file]));
@@ -24,19 +24,19 @@ assert.equal(mark.length,frames*3);
 let maxError=0;
 for (let i=0;i<mark.length;i++) maxError=Math.max(maxError,Math.abs(mark[i]-target[i%3]));
 assert.ok(maxError<=6,'Encoded mark drift: '+maxError);
-// All three photographic tiles must stay visible through the hard cut.
+// The opening portrait occupies the center. All three tiles appear at the cut.
 for (const k of [-1,0,1]) {
   const stripe = decodeCrop(CANVAS/2+k*(CROP+GAP)-CROP/2+1,CROP_Y+CROP/2,CROP-2,1);
   const width = (CROP-2)*3;
-  for (let i=0;i<frames;i++) {
+  for (let i=k===0 ? 0 : Math.ceil(T_CLOSEUPS*FPS);i<frames;i++) {
     const scan=stripe.subarray(i*width,(i+1)*width);
     assert.ok(Math.max(...scan)-Math.min(...scan)>80,'Missing photo in frame '+i);
   }
 }
 
 // Use the encoded frame that is visible at each requested playback time.
-const times=[0,2.5,4,5.6,7.2], tile=400, margin=12, rowHeight=438, columns=3;
-const sheetWidth=margin+columns*(tile+margin), sheetHeight=margin+2*rowHeight;
+const times=[0,2.5,4,5.6,7.2,8.75,10,12.5], tile=400, margin=12, rowHeight=438, columns=3;
+const sheetWidth=margin+columns*(tile+margin), sheetHeight=margin+Math.ceil(times.length/columns)*rowHeight;
 const items=times.map((sec,i)=>{
   const sample=Math.floor(sec*FPS);
   const png=exec('ffmpeg',['-v','error','-ignore_loop','1','-i',file,'-vf',
