@@ -31,6 +31,18 @@ Rust computes pairwise Euclidean distances at each resolution, divides by that r
 
 ## Rendering and caching
 
+### Eight-second shoulder study
+
+Run `node tools/render.mjs --short` for the approved scope of frame zero. It writes `dist/short-00s.png` and its Lanczos phone preview, `dist/short-00s-400.png`. Edit the named layout and timing constants at the top of `web/scene-short.mjs`.
+
+The short version follows banner B. Use square photo crops, one-pixel borders, Helvetica Neue, tabular figures and open space. Keep the camera and photos still. Dot motion consists of two eased moves, merging zero-distance repeats and sliding to their representative. Source positions from the first two MDS coordinates, repeat membership from the distance matrix, and representatives and counts from the fitted model.
+
+The three text slots are “48 exports → 38 distinct signals”, the computed counts, and “Pixel distance isn’t taste.” The installed Helvetica Neue Regular includes U+2019 and equal-width digits. It lacks U+2192. Resolve the arrow treatment with Gabriel before rendering that line.
+
+For the animation review, verify the encoded mark against #C45B20 within six units per RGB channel, identical crop windows and scale, frame count equal to duration times fps, a clean loop cut and a target below 3 MB. Report any size overrun and its cause. Include `dist/short-sheet.jpg` with timestamps at 0.0, 2.5, 4.0, 5.6 and 7.2 seconds. For each step send the requested files and at most three lines covering the change, checks and one question or “none”. Wait for Gabriel before advancing.
+
+### Atlas renderer
+
 The C renderer keeps each chapter background in memory. The pixel scan and distance scan advance only when their column or row changes. Each frame key depends on its static scene, dynamic marks and a rasterizer fingerprint. The GIF cache key includes the ordered frame keys and encoding settings. Temporary files are renamed into place after their contents are ready. The output is 800 × 800 at 12 fps.
 
 The hosted player gives immutable cache headers to content-addressed files and revalidates the HTML shell. The browser keeps the background SVG mounted between chapter changes and reuses motion markup on replay. The standalone HTML embeds every resource so it can play offline. The project uses no npm packages, external Rust crates or R packages.

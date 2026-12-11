@@ -6,11 +6,12 @@ import {execFileSync} from 'node:child_process';
 import {performance} from 'node:perf_hooks';
 import {analyse} from '../web/engine.mjs';
 import {makeScene,svgDocument,duration} from '../web/scene.mjs';
-import {makeShortPoster} from '../web/scene-short.mjs';
+import {checkedShortFit, makeShortPoster, PHONE, FPS as SHORT_FPS} from '../web/scene-short.mjs';
 
 const start = performance.now();
 const cache = 'work/render-cache';
-const fps = 12;
+const shortPoster = process.argv.includes('--short');
+const fps = shortPoster ? SHORT_FPS : 12;
 process.env.XDG_CACHE_HOME = path.resolve('work/platform-cache');
 fs.mkdirSync(process.env.XDG_CACHE_HOME,{recursive:true});
 const run = (binary,args,options={}) =>
@@ -30,8 +31,7 @@ for (const dir of [cache,'dist']) fs.mkdirSync(dir,{recursive:true});
 const read = name => fs.readFileSync('web/data/'+name);
 const json = name => JSON.parse(read(name));
 const model = await analyse(fs.readFileSync('web/atlas.wasm'),read('signals.bin'));
-const shortPoster = process.argv.includes('--short');
-const centers = model.fits[2].centers;
+const centers = (shortPoster ? checkedShortFit(model) : model.fits[2]).centers;
 const images = {};
 for (const id of shortPoster ? centers : new Set([2,...centers])) {
   const name='crop-'+id+'.jpg';
@@ -84,7 +84,7 @@ if (jobs.size) {
 }
 if (shortPoster) {
   const source=sequence[0].file;
-  const downscale='scale=400:400:flags=lanczos';
+  const downscale=`scale=${PHONE}:${PHONE}:flags=lanczos`;
   const small=cache+'/phone-'+hash(sequence[0].id,downscale,run('ffmpeg',['-version']))+'.png';
   if (!fs.existsSync(small)) {
     const temp=small+'.'+process.pid+'.png';
