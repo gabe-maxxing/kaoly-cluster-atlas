@@ -6,6 +6,7 @@ import {execFileSync} from 'node:child_process';
 import {performance} from 'node:perf_hooks';
 import {analyse} from '../web/engine.mjs';
 import {makeScene,svgDocument,duration} from '../web/scene.mjs';
+import {makeShortPoster} from '../web/scene-short.mjs';
 
 const start = performance.now();
 const cache = 'work/render-cache';
@@ -29,12 +30,17 @@ for (const dir of [cache,'dist']) fs.mkdirSync(dir,{recursive:true});
 const read = name => fs.readFileSync('web/data/'+name);
 const json = name => JSON.parse(read(name));
 const model = await analyse(fs.readFileSync('web/atlas.wasm'),read('signals.bin'));
+const shortPoster = process.argv.includes('--short');
+const centers = model.fits[2].centers;
 const images = {};
-for (const id of new Set([2,...model.fits[2].centers])) {
+for (const id of shortPoster ? centers : new Set([2,...centers])) {
   const name='crop-'+id+'.jpg';
   images[name]='data:image/jpeg;base64,'+read(name).toString('base64');
 }
-const {backgrounds,foreground} = makeScene(model,json('projection.json'),json('labels.json'),images);
+if (shortPoster) images.mark='data:image/svg+xml;base64,'+read('beeldmerk-oranje.svg').toString('base64');
+const {backgrounds,foreground} = shortPoster
+  ? {backgrounds:[makeShortPoster(centers,images)],foreground:()=>({chapter:0,scene:''})}
+  : makeScene(model,json('projection.json'),json('labels.json'),images);
 // Each native input affecting raster output participates in the cache key.
 const cSource = fs.readFileSync('tools/raster.c');
 const flags = run('pkg-config',['--cflags','--libs','librsvg-2.0','cairo']).trim().split(/\s+/);
@@ -56,7 +62,7 @@ const bg = backgrounds.map(markup=>{
   return {file,id};
 });
 const previewOnly=process.argv.includes('--preview');
-const slots=previewOnly?[Math.round(17*fps)]:Array.from({length:duration*fps},(_,i)=>i);
+const slots=shortPoster ? [0] : previewOnly ? [Math.round(17*fps)] : Array.from({length:duration*fps},(_,i)=>i);
 const jobs=new Map(),sequence=[];
 let diskHits=0,repeatHits=0;
 for (const tick of slots) {
@@ -75,6 +81,20 @@ for (const tick of slots) {
 if (jobs.size) {
   run(binary,[],{input:[...jobs.values()].map(job=>job.line).join('\n')+'\n'});
   for (const {temp,file} of jobs.values()) fs.renameSync(temp,file);
+}
+if (shortPoster) {
+  const source=sequence[0].file;
+  const downscale='scale=400:400:flags=lanczos';
+  const small=cache+'/phone-'+hash(sequence[0].id,downscale,run('ffmpeg',['-version']))+'.png';
+  if (!fs.existsSync(small)) {
+    const temp=small+'.'+process.pid+'.png';
+    run('ffmpeg',['-v','error','-y','-i',source,'-vf',downscale,'-frames:v','1',temp]);
+    fs.renameSync(temp,small);
+  }
+  fs.copyFileSync(source,'dist/short-00s.png');
+  fs.copyFileSync(small,'dist/short-00s-400.png');
+  console.log('Poster rendered for medoids '+centers.join(', '));
+  process.exit(0);
 }
 fs.copyFileSync(sequence[previewOnly?0:17*fps].file,'dist/Atlas-preview.png');
 if (previewOnly) {
