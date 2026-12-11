@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cluster Atlas · Kaoly</title>
+<style>
+:root{color-scheme:dark;font:16px/1.45 system-ui,sans-serif;background:#101619;color:#f4eddd}
+*{box-sizing:border-box}body{margin:0}main{max-width:1220px;margin:auto;padding:clamp(16px,4vw,55px);display:grid;grid-template-columns:minmax(0,1fr) minmax(210px,275px);gap:clamp(20px,4vw,52px);align-items:center}
+#stage{display:block;width:100%;height:auto;border:1px solid #354649}h1{font:normal clamp(35px,4vw,63px)/1.02 Georgia,serif;letter-spacing:-.04em;margin:0 0 16px}
+p{color:#b6c1bd;max-width:34ch}nav{display:grid;gap:6px;margin:26px 0}
+button{color:inherit;background:transparent;border:1px solid #354649;border-radius:4px;padding:10px 14px;text-align:left;font:inherit;cursor:pointer}
+button[aria-pressed=true]{color:#ff9251;border-color:#bf7448}button:hover{background:#1d282c}
+button:focus-visible,input:focus-visible{outline:2px solid #71e1db;outline-offset:3px}input{width:100%;margin:12px 0;accent-color:#ff9251}
+.transport{display:flex;align-items:center;justify-content:space-between}output{color:#b6c1bd;font:14px ui-monospace,monospace}
+@media(max-width:720px){main{grid-template-columns:1fr;padding:12px;gap:20px}aside{padding:0 4px}nav{grid-template-columns:1fr 1fr;margin:14px 0}h1{font-size:35px}}
+</style>
+<main><svg id="stage" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" role="img" aria-label="Animated geometry of 48 Kaoly avatar designs" viewBox="0 0 800 800"><g id="static"></g><g id="moving"></g></svg>
+<aside><h1>Cluster Atlas</h1><p>Explore how one orange figure changes across 48 avatar designs.</p>
+<nav aria-label="Chapters"><button disabled data-chapter="0">01 · Geometry</button><button disabled data-chapter="1">02 · Pixel signal</button><button disabled data-chapter="2">03 · Distances</button><button disabled data-chapter="3">04 · Medoids</button></nav>
+<div class="transport"><button disabled id="play">Play</button><output id="time">00 / 20 s</output></div>
+<input disabled id="seek" aria-label="Animation timeline" type="range" min="0" max="239" step="1" value="0">
+<p id="status" role="status">Computing the clusters…</p>
+</aside></main>
+<script type="module">
+const resources=__ATLAS_RESOURCES__;
+for(const key in resources)resources[key]=new URL(resources[key],document.baseURI).href;
+try{const player=await import(resources.player);await player.playAtlas(resources);}
+catch(error){document.getElementById('status').textContent='Unable to open the atlas. '+error.message;}
+</script></html>

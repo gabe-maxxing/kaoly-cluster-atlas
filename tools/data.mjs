@@ -1,0 +1,18 @@
+import fs from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import assert from 'node:assert/strict';
+import {analyse} from '../web/engine.mjs';
+fs.mkdirSync('work',{recursive:true});
+const model=await analyse(fs.readFileSync('web/atlas.wasm'),fs.readFileSync('web/data/signals.bin'));
+const {D,unique,fits}=model;
+fs.writeFileSync('work/unique.csv',unique.map(i=>unique.map(j=>D[i][j]).join(',')).join('\n'));
+execFileSync('Rscript',['--vanilla','tools/project.R'],{stdio:'inherit'});
+const xyz=fs.readFileSync('work/xyz.csv','utf8').trim().split('\n').map(l=>l.split(',').map(Number));
+const sql='CREATE TABLE distances(a INT,b INT,d REAL,PRIMARY KEY(a,b)); BEGIN;\n'+D.flatMap((r,i)=>r.map((v,j)=>'INSERT INTO distances VALUES('+[i,j,v]+');')).join('\n')+'\nCOMMIT;\n'+fs.readFileSync('tools/verify.sql','utf8');
+const [i,j,k,cost]=execFileSync('sqlite3',[':memory:'],{input:sql,encoding:'utf8'}).trim().split('|').map(Number);
+assert.deepEqual([i,j,k],fits[2].centers);
+assert.ok(Math.abs(cost-fits[2].cost)<1e-8);
+assert.deepEqual(fits[2].counts,[42,1,5]);
+assert.equal(unique.length,38);
+fs.writeFileSync('web/data/projection.json',JSON.stringify({unique,xyz}));
+console.log('Rust/Wasm and independent SQL agree:',[i,j,k],cost, fits.map(f=>f.counts));
