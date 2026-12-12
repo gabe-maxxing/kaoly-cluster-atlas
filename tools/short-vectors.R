@@ -53,9 +53,10 @@ counts <- tabulate(labels, nbins=3L)
 # leading positive eigenpairs. Fix axis signs to match projection.json.
 h <- diag(nrow(du)) - 1/nrow(du)
 e <- eigen(-0.5 * h %*% (du^2) %*% h, symmetric=TRUE)
-stopifnot(all(e$values[1:2] > 0))
-xy <- sweep(e$vectors[,1:2,drop=FALSE], 2, sqrt(e$values[1:2]), "*")
-for (j in 1:2) if (xy[which.max(abs(xy[,j])),j] < 0) xy[,j] <- -xy[,j]
+stopifnot(all(e$values[1:3] > 0))
+xyz <- sweep(e$vectors[,1:3,drop=FALSE], 2, sqrt(e$values[1:3]), "*")
+for (j in 1:3) if (xyz[which.max(abs(xyz[,j])),j] < 0) xyz[,j] <- -xyz[,j]
+xy <- xyz[,1:2,drop=FALSE]
 d2 <- as.matrix(dist(xy))
 relative_error_2d <- sqrt(sum((d2-du)^2)/sum(du^2))
 
@@ -83,9 +84,9 @@ matrix_json <- function(m) paste0("[", paste(apply(m,1,array_json),collapse=",")
 contours_json <- paste0("[", paste(vapply(isolines, function(line) {
   sprintf('{"level":%.4f,"points":%s}',line$level,matrix_json(cbind(line$x,line$y)))
 }, character(1)), collapse=","), "]")
-cat(sprintf(paste0('{"n":%d,"unique":%s,"D":%s,"xy":%s,',
+cat(sprintf(paste0('{"n":%d,"unique":%s,"D":%s,"xyz":%s,',
   '"centers":%s,"labels":%s,"counts":%s,"objective":%.17g,',
   '"triples":%d,"relativeError2D":%.17g,"contours":%s}'),
-  nrow(d), array_json(unique_ids-1L), matrix_json(d), matrix_json(xy),
+  nrow(d), array_json(unique_ids-1L), matrix_json(d), matrix_json(xyz),
   array_json(centers-1L), array_json(labels-1L), array_json(counts),
   min(cost), ncol(triples), relative_error_2d, contours_json))

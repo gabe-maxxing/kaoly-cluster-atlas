@@ -53,16 +53,16 @@ if (shortVersion) {
     assert.equal(row.length,model.n);
     row.forEach((d,j)=>assert.ok(Math.abs(d-model.D[i][j])<1e-10));
   });
-  assert.equal(r.xy.length,projection.xyz.length);
-  r.xy.forEach((point,i)=>{
-    assert.equal(point.length,2);
+  assert.equal(r.xyz.length,projection.xyz.length);
+  r.xyz.forEach((point,i)=>{
+    assert.equal(point.length,3);
     point.forEach((v,j)=>assert.ok(Math.abs(v-projection.xyz[i][j])<1e-8));
   });
   // The short scene consumes the independently recovered vectors and embedding.
   model.D=r.D;
   model.unique=r.unique;
   model.fits[2]={centers:r.centers,labels:r.labels,counts:r.counts,cost:r.objective};
-  projection.xyz=r.xy;
+  projection.xyz=r.xyz;
   assert.ok(r.contours.length > 0);
   projection.contours=r.contours;
 }
@@ -153,7 +153,7 @@ if (!gifHit) {
   run('ffmpeg',['-v','error','-y','-f','concat','-safe','0','-i',concat,'-filter_complex',filter,'-loop','0','-final_delay',String(lastDelay),'-f','gif',temp]);
   fs.renameSync(temp,encoded);
 }
-const output=shortVersion ? 'dist/Kaoly-GTM-signal-space-18s2.gif' : 'dist/Kaoly-Cluster-Atlas.gif';
+const output=shortVersion ? 'dist/Kaoly-GTM-shoulder-space.gif' : 'dist/Kaoly-Cluster-Atlas.gif';
 fs.copyFileSync(encoded,output);
 if (shortVersion) run(process.execPath,['tools/review-short.mjs',output],{stdio:'inherit'});
 console.log(JSON.stringify({timelineSlots:slots.length,distinctFrameKeys:new Set(sequence.map(f=>f.id)).size,

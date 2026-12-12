@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import {execFileSync as exec} from 'node:child_process';
-import {CANVAS, FPS, DURATION, T_CLOSEUPS, MARK_X, MARK_Y, MARK_SIZE, PALETTE, CROP_Y, CROP, GAP} from '../web/scene-short.mjs';
+import {CANVAS, FPS, DURATION, T_CLOSEUPS, T_DOTS_IN, T_SLIDE, T_PICK, MARK_X, MARK_Y, MARK_SIZE, PALETTE, CROP_Y, CROP, GAP} from '../web/scene-short.mjs';
 
 const file = process.argv[2];
 const probe = JSON.parse(exec('ffprobe',['-v','error','-show_entries','stream=nb_frames,duration,width,height','-of','json',file]));
@@ -24,18 +24,26 @@ assert.equal(mark.length,frames*3);
 let maxError=0;
 for (let i=0;i<mark.length;i++) maxError=Math.max(maxError,Math.abs(mark[i]-target[i%3]));
 assert.ok(maxError<=6,'Encoded mark drift: '+maxError);
-// The opening portrait occupies the center. All three tiles appear at the cut.
+// Check the photographic stripes only in their actual shots. The data chapter
+// has a full-frame graph, which gets its own decoded-pixel check below.
 for (const k of [-1,0,1]) {
   const stripe = decodeCrop(CANVAS/2+k*(CROP+GAP)-CROP/2+1,CROP_Y+CROP/2,CROP-2,1);
   const width = (CROP-2)*3;
-  for (let i=k===0 ? 0 : Math.ceil(T_CLOSEUPS*FPS);i<frames;i++) {
+  for (let i=0;i<frames;i++) {
+    const t=i/FPS, portrait=t<T_CLOSEUPS || t>=T_PICK, graph=t>=T_DOTS_IN && t<T_SLIDE;
+    if (graph || (portrait && k!==0)) continue;
     const scan=stripe.subarray(i*width,(i+1)*width);
     assert.ok(Math.max(...scan)-Math.min(...scan)>80,'Missing photo in frame '+i);
   }
 }
+const plotStripe=decodeCrop(150,395,500,1);
+for(let i=Math.ceil(T_DOTS_IN*FPS);i<T_SLIDE*FPS;i++) {
+  const stripe=plotStripe.subarray(i*1500,(i+1)*1500);
+  assert.ok(Math.max(...stripe)-Math.min(...stripe)>50,'Missing plot in frame '+i);
+}
 
 // Use the encoded frame that is visible at each requested playback time.
-const times=[0,2.5,4,5.6,7.2,11,12.5,16], tile=400, margin=12, rowHeight=438, columns=3;
+const times=[0,2.5,4.75,5.6,7.2,9.1,12.5,16,19], tile=400, margin=12, rowHeight=438, columns=3;
 const sheetWidth=margin+columns*(tile+margin), sheetHeight=margin+Math.ceil(times.length/columns)*rowHeight;
 const items=times.map((sec,i)=>{
   const sample=Math.floor(sec*FPS);
