@@ -63,6 +63,8 @@ if (shortVersion) {
   model.unique=r.unique;
   model.fits[2]={centers:r.centers,labels:r.labels,counts:r.counts,cost:r.objective};
   projection.xyz=r.xy;
+  assert.ok(r.contours.length > 0);
+  projection.contours=r.contours;
 }
 const centers = (shortVersion ? checkedShortFit(model) : model.fits[2]).centers;
 const images = {};
@@ -98,7 +100,7 @@ const bg = backgrounds.map(markup=>{
   return {file,id};
 });
 const previewOnly=process.argv.includes('--preview');
-const slots=previewOnly ? [shortVersion ? 0 : Math.round(17*fps)] : Array.from({length:renderDuration*fps},(_,i)=>i);
+const slots=previewOnly ? [shortVersion ? 0 : Math.round(17*fps)] : Array.from({length:Math.round(renderDuration*fps)},(_,i)=>i);
 const jobs=new Map(),sequence=[];
 let diskHits=0,repeatHits=0;
 for (const tick of slots) {
@@ -137,7 +139,9 @@ if (previewOnly) {
   process.exit(0);
 }
 const settings=['fps='+fps,'scale=800:800:flags=lanczos','palettegen=max_colors=224:stats_mode=full','paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle'];
-const exportKey=hash(run('ffmpeg',['-version']),...settings,...sequence.map(f=>f.id),'gif-loop0-fps12-centiseconds-v1');
+// GIF delays use centiseconds. Carry the fractional frame into the final hold.
+const lastDelay = Math.round(renderDuration*100) - Math.round((slots.length-1)*100/fps);
+const exportKey=hash(run('ffmpeg',['-version']),...settings,...sequence.map(f=>f.id),'gif-loop0-final-delay-'+lastDelay);
 const encoded=cache+'/export-'+exportKey+'.gif';
 const gifHit=fs.existsSync(encoded);
 if (!gifHit) {
@@ -146,10 +150,10 @@ if (!gifHit) {
   atomicWrite(concat,sequence.map(({file})=>"file '"+path.basename(file)+"'\noption framerate "+fps+'\nduration '+(1/fps).toFixed(12)).join('\n')+'\n');
   const filter='[0:v]'+settings.slice(0,2).join(',')+',split[a][b];[a]'+settings[2]+'[p];[b][p]'+settings[3];
   const temp=encoded+'.'+process.pid+'.part';
-  run('ffmpeg',['-v','error','-y','-f','concat','-safe','0','-i',concat,'-filter_complex',filter,'-loop','0','-f','gif',temp]);
+  run('ffmpeg',['-v','error','-y','-f','concat','-safe','0','-i',concat,'-filter_complex',filter,'-loop','0','-final_delay',String(lastDelay),'-f','gif',temp]);
   fs.renameSync(temp,encoded);
 }
-const output=shortVersion ? 'dist/Kaoly-GTM-14s.gif' : 'dist/Kaoly-Cluster-Atlas.gif';
+const output=shortVersion ? 'dist/Kaoly-GTM-signal-space-18s2.gif' : 'dist/Kaoly-Cluster-Atlas.gif';
 fs.copyFileSync(encoded,output);
 if (shortVersion) run(process.execPath,['tools/review-short.mjs',output],{stdio:'inherit'});
 console.log(JSON.stringify({timelineSlots:slots.length,distinctFrameKeys:new Set(sequence.map(f=>f.id)).size,

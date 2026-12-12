@@ -6,7 +6,7 @@ import {CANVAS, FPS, DURATION, T_CLOSEUPS, MARK_X, MARK_Y, MARK_SIZE, PALETTE, C
 
 const file = process.argv[2];
 const probe = JSON.parse(exec('ffprobe',['-v','error','-show_entries','stream=nb_frames,duration,width,height','-of','json',file]));
-const info = probe.streams[0], frames = DURATION * FPS;
+const info = probe.streams[0], frames = Math.round(DURATION * FPS);
 assert.equal(Number(info.nb_frames), frames);
 assert.equal(Number(info.duration), DURATION);
 assert.deepEqual([info.width,info.height],[CANVAS,CANVAS]);
@@ -35,7 +35,7 @@ for (const k of [-1,0,1]) {
 }
 
 // Use the encoded frame that is visible at each requested playback time.
-const times=[0,2.5,4,5.6,7.2,8.75,10,12.5], tile=400, margin=12, rowHeight=438, columns=3;
+const times=[0,2.5,4,5.6,7.2,11,12.5,16], tile=400, margin=12, rowHeight=438, columns=3;
 const sheetWidth=margin+columns*(tile+margin), sheetHeight=margin+Math.ceil(times.length/columns)*rowHeight;
 const items=times.map((sec,i)=>{
   const sample=Math.floor(sec*FPS);

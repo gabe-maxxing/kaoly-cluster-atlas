@@ -4,16 +4,17 @@ export const MARK_X = 42, MARK_Y = 40, MARK_SIZE = 28, PROGRESS_HEIGHT = 4;
 export const DOT_R = 4, BAND_Y0 = 440, BAND_Y1 = 620;
 export const REPEAT_OFFSET_MIN = 6, REPEAT_OFFSET_MAX = 10;
 export const TEXT_Y = 700, COUNT_Y = 380, TEXT_SIZE = 24, COUNT_SIZE = 44;
-export const FPS = 12, DURATION = 14;
-export const T_CLOSEUPS = 3.5, T_DOTS_IN = 3.5, T_DOTS_FULL = 4.0;
-export const T_MERGE = 5.4, T_MERGED = 6.8, T_TEXT_FADE = 7.65, T_TEXT_OUT = 8;
-export const T_SLIDE = 8, T_SLID = 9.6, T_COUNTS = 8.8, T_TASTE = 11.5;
-const T_COUNTS_FULL = 9.6, T_TASTE_FULL = 11.75;
-const T_CHOICE = 9.1, T_CHOICE_FULL = 9.55, T_CHOICE_FADE = 11.25;
+export const FPS = 12, DURATION = 18.2;
+export const T_CLOSEUPS = 3.5, T_DOTS_IN = 3.5, T_DOTS_FULL = 3.75;
+export const T_MERGE = 6, T_MERGED = 6.5, T_TEXT_FADE = 10.5, T_TEXT_OUT = 10.75;
+export const T_SLIDE = 10.75, T_SLID = 11+1/3, T_COUNTS = 11, T_TASTE = 15.6;
+const T_COUNTS_FULL = 11.5, T_TASTE_FULL = 15.9;
+const T_CHOICE = T_SLID, T_CHOICE_FULL = 11.6, T_CHOICE_FADE = 15.35;
 const PORTRAIT_SIZE = 320, PORTRAIT_Y = 102;
 const INTRO_TITLE_Y = 527, INTRO_TITLE_SIZE = 36, INTRO_SUB_Y = 572, INTRO_SUB_SIZE = 26;
 const DETAIL_Y = TEXT_Y + 38, DETAIL_SIZE = 22;
-const BAND_X0 = 84, BAND_X1 = CANVAS - BAND_X0;
+const MAP_X = 72, DETAIL_X = 466, MAP_Y = 396, MAP_W = 273, MAP_H = 219;
+const MAP_PAD = 11, DETAIL_MAG = 8, CHART_TITLE_Y = 370, AXIS_SIZE = 15;
 const COLUMN_WIDTH = 3, DOT_SPACING = 14, ROW_GAP = 6;
 const ARROW_WIDTH = 20, ARROW_HEAD = 6, ARROW_GAP = 8, ARROW_STROKE = 1.7;
 // Shaped widths of the two text runs in Helvetica Neue Regular, in ems.
@@ -80,13 +81,18 @@ function prepareSignals(model, projection, fit) {
   });
   const members = groups.flatMap(g => g.members);
   if (members.length !== model.n || new Set(members).size !== model.n) throw Error('Incomplete signal partition.');
-  // One world-to-pixel scale preserves the geometry of the R projection.
+  // Both panels use the same isotropic projection. The inset changes only
+  // the scale and origin; it never participates in the medoid fit or counts.
   const xs=groups.map(g=>g.xy[0]), ys=groups.map(g=>g.xy[1]);
   const xmin=Math.min(...xs), xmax=Math.max(...xs), ymin=Math.min(...ys), ymax=Math.max(...ys);
-  const scale=Math.min((BAND_X1-BAND_X0)/(xmax-xmin),(BAND_Y1-BAND_Y0-2*DOT_R)/(ymax-ymin));
+  const scale=Math.min((MAP_W-2*MAP_PAD)/(xmax-xmin),(MAP_H-2*MAP_PAD)/(ymax-ymin));
+  const focusId=fit.centers[fit.counts.indexOf(Math.max(...fit.counts))];
+  const focus=groups.find(g=>g.id===focusId);
+  const overview=plotTransform(MAP_X,[(xmin+xmax)/2,(ymin+ymax)/2],scale);
+  const detail=plotTransform(DETAIL_X,focus.xy,scale*DETAIL_MAG);
   for (const g of groups) {
-    g.x = (BAND_X0+BAND_X1)/2 + scale*(g.xy[0]-(xmin+xmax)/2);
-    g.y = (BAND_Y0+BAND_Y1)/2 - scale*(g.xy[1]-(ymin+ymax)/2);
+    [g.x,g.y]=overview.project(...g.xy);
+    [g.detailX,g.detailY]=detail.project(...g.xy);
     // Export order fixes the offsets of coincident observations on replay.
     const twins = g.members.filter(id => id !== g.id);
     g.offsets = twins.map((id, i) => {
@@ -116,7 +122,55 @@ function prepareSignals(model, projection, fit) {
       top += 2*r + ROW_GAP;
     }
   });
-  return groups;
+  return {groups,overview,detail,focus};
+}
+
+function plotTransform(left,center,scale) {
+  const project=(x,y)=>[left+MAP_W/2+(x-center[0])*scale,MAP_Y+MAP_H/2-(y-center[1])*scale];
+  return {left,project,center,scale};
+}
+
+function chartFrame(plot, contours, isDetail) {
+  const {left,center,scale,project}=plot;
+  const right=left+MAP_W, bottom=MAP_Y+MAP_H;
+  const clip=isDetail?'clip-density-detail':'clip-density-plane';
+  const step=isDetail?.1:1;
+  const title=isDetail?'Detail ×'+DETAIL_MAG:'Signal space';
+  let svg=`<defs><clipPath id="${clip}"><rect x="${left}" y="${MAP_Y}" width="${MAP_W}" height="${MAP_H}"/></clipPath></defs>
+    <g font-family="${FONT_FAMILY}" fill="${PALETTE.text}">
+    <text x="${left}" y="${CHART_TITLE_Y}" font-size="21" font-weight="500">${title}</text>`;
+  for (const axis of [0,1]) {
+    const extent=(axis===0?MAP_W:MAP_H)/(2*scale);
+    const lo=Math.ceil((center[axis]-extent)/step), hi=Math.floor((center[axis]+extent)/step);
+    for (let tick=lo;tick<=hi;tick++) {
+      const value=tick*step, [x,y]=project(value,value);
+      const path=axis===0?`M${fixed(x)} ${MAP_Y}V${bottom}`:`M${left} ${fixed(y)}H${right}`;
+      svg+=`<path d="${path}" fill="none" stroke="${PALETTE.text}" opacity="${tick===0?.52:.16}" stroke-width="${tick===0?1.4:1}"/>`;
+      if (isDetail && tick%2) continue;
+      const label=isDetail?value.toFixed(1):String(tick);
+      const attrs=axis===0?`x="${x}" y="${bottom+19}" text-anchor="middle"`:
+        `x="${left-7}" y="${y+4}" text-anchor="end"`;
+      svg+=`<text ${attrs} font-size="${AXIS_SIZE}" opacity=".72">${label}</text>`;
+    }
+  }
+  svg+=`<rect x="${left}" y="${MAP_Y}" width="${MAP_W}" height="${MAP_H}" fill="none" stroke="${PALETTE.hairline}"/>`;
+  if (!isDetail) {
+    svg+=`<text x="${left+MAP_W/2}" y="${bottom+42}" text-anchor="middle" font-size="17">MDS 1</text>
+      <text transform="translate(${left-43},${MAP_Y+MAP_H/2}) rotate(-90)" text-anchor="middle" font-size="17">MDS 2</text>`;
+  }
+  svg+=`<g clip-path="url(#${clip})" fill="none" stroke="${PALETTE.counts}" stroke-width="${isDetail?1.7:1.2}">`;
+  for (const {level,points} of contours) {
+    const line=points.map(([x,y],i)=>(i?'L':'M')+project(x,y).map(fixed).join(' ')).join('');
+    svg+=`<path d="${line}" opacity="${fixed(.38+.45*level)}"/>`;
+  }
+  return svg+'</g></g>';
+}
+
+function plotBackdrop(layout,contours) {
+  const w=MAP_W/DETAIL_MAG, h=MAP_H/DETAIL_MAG, x=layout.focus.x-w/2, y=layout.focus.y-h/2;
+  const callout=`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${PALETTE.mark}" fill-opacity=".09" stroke="${PALETTE.counts}" stroke-width="1.5"/>
+    <path d="M${x+w} ${y} L${DETAIL_X-17} ${MAP_Y+6} H${DETAIL_X}" fill="none" stroke="${PALETTE.counts}" stroke-dasharray="3 5" opacity=".65"/>`;
+  return chartFrame(layout.overview,contours,false)+callout+chartFrame(layout.detail,contours,true);
 }
 
 function signalCaption(model) {
@@ -131,9 +185,17 @@ function signalCaption(model) {
 }
 
 export function makeShortScene(model, projection, assets) {
-  const fit = checkedShortFit(model), groups = prepareSignals(model, projection, fit);
+  const fit = checkedShortFit(model), layout = prepareSignals(model, projection, fit), {groups}=layout;
   const caption = signalCaption(model), background = makeShortPoster(fit.centers, assets);
   const dot = (x,y,r) => `<circle cx="${fixed(x)}" cy="${fixed(y)}" r="${fixed(r)}"/>`;
+  const detailClip=`<defs><clipPath id="detail-points"><rect x="${DETAIL_X}" y="${MAP_Y}" width="${MAP_W}" height="${MAP_H}"/></clipPath></defs>`;
+  function markers(g,x,y,merge,offsetScale) {
+    let markup=dot(x,y,DOT_R*Math.sqrt(1+merge*g.offsets.length));
+    if (merge<1) for (const [dx,dy] of g.offsets) {
+      markup+=dot(x+dx*(1-merge)*offsetScale,y+dy*(1-merge)*offsetScale,DOT_R*Math.sqrt(1-merge));
+    }
+    return markup;
+  }
   function foreground(t) {
     const scene = [];
     if (t >= T_DOTS_IN) {
@@ -142,10 +204,12 @@ export function makeShortScene(model, projection, assets) {
       scene.push(`<g fill="${PALETTE.text}" opacity="${fixed(opacity)}">`);
       for (const g of groups) {
         const x = mix(g.x,g.endX,slide), y = mix(g.y,g.endY,slide);
-        scene.push(dot(x,y,DOT_R*Math.sqrt(1 + merge*g.offsets.length)));
-        for (const [dx,dy] of g.offsets) {
-          if (merge < 1) scene.push(dot(x+dx*(1-merge),y+dy*(1-merge),DOT_R*Math.sqrt(1-merge)));
-        }
+        scene.push(markers(g,x,y,merge,1));
+      }
+      if (t<T_SLIDE) {
+        scene.push(detailClip,'<g clip-path="url(#detail-points)">');
+        for (const g of groups) scene.push(markers(g,g.detailX,g.detailY,merge,DETAIL_MAG));
+        scene.push('</g>');
       }
       scene.push('</g>');
       scene.push(`<g font-family="${FONT_FAMILY}" font-size="${TEXT_SIZE}" font-variant-numeric="${NUMBER_STYLE}" style="font-feature-settings:'tnum'" fill="${PALETTE.text}">`);
@@ -171,7 +235,7 @@ export function makeShortScene(model, projection, assets) {
       scene.push('</g>');
     }
     if (t > 0) scene.push(`<rect x="0" y="${CANVAS-PROGRESS_HEIGHT}" width="${fixed(CANVAS*ease(t,0,DURATION-1/FPS))}" height="${PROGRESS_HEIGHT}" fill="${PALETTE.mark}"/>`);
-    return {chapter:t < T_CLOSEUPS ? 0 : 1,scene:scene.join('')};
+    return {chapter:t < T_CLOSEUPS ? 0 : t < T_SLIDE ? 1 : 2,scene:scene.join('')};
   }
-  return {backgrounds:[introPoster(assets),background],foreground};
+  return {backgrounds:[introPoster(assets),background+plotBackdrop(layout,projection.contours),background],foreground};
 }

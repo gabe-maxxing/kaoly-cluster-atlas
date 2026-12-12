@@ -59,15 +59,33 @@ for (j in 1:2) if (xy[which.max(abs(xy[,j])),j] < 0) xy[,j] <- -xy[,j]
 d2 <- as.matrix(dist(xy))
 relative_error_2d <- sqrt(sum((d2-du)^2)/sum(du^2))
 
+# Density of distinct designs in the displayed MDS plane, with one vote per
+# distinct signal. A local-neighbour bandwidth resolves the crowded center.
+neighbours <- d2
+diag(neighbours) <- Inf
+bandwidth <- median(apply(neighbours, 1, function(row) sort(row)[3]))
+stopifnot(is.finite(bandwidth), bandwidth > 0)
+grid_axis <- function(v) seq(min(v)-3*bandwidth, max(v)+3*bandwidth, length.out=201)
+gx <- grid_axis(xy[,1])
+gy <- grid_axis(xy[,2])
+density_grid <- matrix(0, length(gx), length(gy))
+for (i in seq_len(nrow(xy))) {
+  density_grid <- density_grid + outer(dnorm(gx, xy[i,1], bandwidth), dnorm(gy, xy[i,2], bandwidth))
+}
+isolines <- contourLines(gx, gy, density_grid / max(density_grid), levels=c(.10,.25,.50,.75,.9))
+
 # This schema contains only finite numerical arrays with fixed field names.
 array_json <- function(x) {
   stopifnot(all(is.finite(x)))
   paste0("[", paste(sprintf("%.17g", x), collapse=","), "]")
 }
 matrix_json <- function(m) paste0("[", paste(apply(m,1,array_json),collapse=","), "]")
+contours_json <- paste0("[", paste(vapply(isolines, function(line) {
+  sprintf('{"level":%.4f,"points":%s}',line$level,matrix_json(cbind(line$x,line$y)))
+}, character(1)), collapse=","), "]")
 cat(sprintf(paste0('{"n":%d,"unique":%s,"D":%s,"xy":%s,',
   '"centers":%s,"labels":%s,"counts":%s,"objective":%.17g,',
-  '"triples":%d,"relativeError2D":%.17g}'),
+  '"triples":%d,"relativeError2D":%.17g,"contours":%s}'),
   nrow(d), array_json(unique_ids-1L), matrix_json(d), matrix_json(xy),
   array_json(centers-1L), array_json(labels-1L), array_json(counts),
-  min(cost), ncol(triples), relative_error_2d))
+  min(cost), ncol(triples), relative_error_2d, contours_json))
