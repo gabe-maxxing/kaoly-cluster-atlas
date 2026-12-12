@@ -1,6 +1,10 @@
 # Kaoly Cluster Atlas
 
-An English, 20-second visualization of 48 shoulder-buddy designs. Each point represents a distinct design signal. Distances use shoulder-crop RGB changes at 96 and 48 px. Cluster membership uses both full feature vectors. The three-dimensional projection is for display.
+I made 48 versions of a little orange figure for my profile photo. This study compares how they look in 96 px and 48 px avatars, then picks three real designs to put in front of people.
+
+![The three-dimensional shoulder study, from the original profile photo to three representative designs](media/kaoly-shoulder-study.gif)
+
+The film above is 21.84 seconds long. The interactive player below explores the same data in a separate 20-second walkthrough.
 
 ## Run locally
 
